@@ -1,0 +1,58 @@
+{
+  "name": "smart-tourist-backend",
+  "version": "1.0.0",
+  "description": "Backend for Smart Tourist Safety System",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed": "node src/utils/seeders/seeder.js",
+    "seed:refresh": "node src/utils/seeders/seeder.js --refresh",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --passWithNoTests",
+    "test:api": "node test/test_backend_apis.js",
+    "test:db": "node test/verify_database.js",
+    "test:load": "node test/load_test.js",
+    "test:health": "node test/server_health_check.js",
+    "test:seed": "node test/seed_test_data.js",
+    "fix:digital-ids": "node src/scripts/fixDigitalIds.js",
+    "debug": "node --inspect src/server.js"
+  },
+  "keywords": [
+    "tourist",
+    "safety",
+    "backend"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "axios": "^1.12.2",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "ethers": "^6.15.0",
+    "expo-av": "^16.0.7",
+    "expo-linear-gradient": "^15.0.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.1.0",
+    "express-validator": "^7.2.1",
+    "helmet": "^7.2.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^7.5.0",
+    "morgan": "^1.10.1",
+    "ngrok": "^5.0.0-beta.2",
+    "react-native-ble-plx": "^3.5.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "web3": "^4.16.0"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^9.9.0",
+    "jest": "^30.1.3",
+    "k6": "^0.0.0",
+    "node-fetch": "^3.3.2",
+    "nodemon": "^3.0.1",
+    "supertest": "^7.1.4"
+  }
+}

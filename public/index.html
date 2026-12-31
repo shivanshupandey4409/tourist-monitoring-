@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Smart Tourist Safety Admin Dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2321808d' d='M12 2 4 5v6c0 5.1 3.4 9.7 8 11 4.6-1.3 8-5.9 8-11V5l-8-3z'/%3E%3C/svg%3E">
+    <!-- Applies the saved light/dark theme before the page paints -->
+    <script src="js/theme.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- defer: download in parallel, run in order after the HTML is parsed. Chart.js is loaded only when Analytics is opened. -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+    <script src="/socket.io/socket.io.js" defer></script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <!-- Login Page -->
+    <div id="loginPage" class="login-container">
+        <div class="login-card">
+            <div class="login-header">
+                <div class="logo"><i class="fas fa-shield-halved"></i><h1>Smart Tourist Safety</h1></div>
+                <p class="login-subtitle">Admin Control Center</p>
+            </div>
+            <form id="loginForm" class="login-form">
+                <div class="form-group">
+                    <label for="username" class="form-label">Admin username</label>
+                    <input type="text" id="username" class="form-control" placeholder="Enter your username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="input-with-action">
+                        <input type="password" id="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required>
+                        <button type="button" class="input-action" id="togglePassword" aria-label="Show password" title="Show password"><i class="fas fa-eye"></i></button>
+                    </div>
+                </div>
+                <p class="form-error hidden" id="loginError" role="alert"></p>
+                <button type="submit" class="btn btn--primary btn--full-width btn--lg" id="loginBtn"><i class="fas fa-right-to-bracket"></i><span>Sign in</span></button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboardPage" class="dashboard-container hidden">
+        <nav class="sidebar" id="sidebar" aria-label="Main menu">
+            <div class="sidebar-header"><div class="sidebar-logo"><i class="fas fa-shield-halved"></i><span>STS Admin</span></div></div>
+            <ul class="sidebar-menu">
+                <li><button type="button" class="menu-item active" data-page="dashboard"><i class="fas fa-gauge-high"></i><span>Dashboard</span></button></li>
+                <li><button type="button" class="menu-item" data-page="emergency"><i class="fas fa-triangle-exclamation"></i><span>Emergency Alerts</span><span class="alert-badge hidden" id="incidentsBadge" title="Open incidents">0</span></button></li>
+                <li><button type="button" class="menu-item" data-page="messages"><i class="fas fa-comments"></i><span>Messages</span><span class="alert-badge hidden" id="messagesBadge" title="Unread messages">0</span></button></li>
+                <li><button type="button" class="menu-item" data-page="tourists"><i class="fas fa-users"></i><span>Tourists</span></button></li>
+                <li><button type="button" class="menu-item" data-page="geofence"><i class="fas fa-draw-polygon"></i><span>Geofence Zones</span></button></li>
+                <li><button type="button" class="menu-item" data-page="analytics"><i class="fas fa-chart-column"></i><span>Analytics</span></button></li>
+                <li><button type="button" class="menu-item" data-page="settings"><i class="fas fa-gear"></i><span>Settings</span></button></li>
+            </ul>
+        </nav>
+        <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
+
+        <div class="main-content">
+            <header class="dashboard-header">
+                <div class="header-left">
+                    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
+                    <h2 class="page-title">Dashboard</h2>
+                </div>
+                <div class="header-right">
+                    <span class="connection-pill connecting" id="connectionStatus" title="Real-time connection to the server"><span class="dot"></span><span class="label">Connecting…</span></span>
+                    <span class="last-updated" id="lastUpdated"></span>
+                    <span class="admin-chip" title="Signed in"><i class="fas fa-user-shield"></i><span id="adminName">admin</span></span>
+                    <button type="button" class="logout-btn" id="logoutBtn" title="Log out"><i class="fas fa-right-from-bracket"></i><span class="logout-label">Log out</span></button>
+                </div>
+            </header>
+
+            <!-- Page: Dashboard -->
+            <div id="dashboardHome" class="page-content">
+                <div class="stats-grid">
+                    <button type="button" class="stat-card" data-goto="tourists" data-filter="active" title="Show tourists active in the last 24 hours">
+                        <div class="stat-icon active-tourists"><i class="fas fa-user-check"></i></div>
+                        <div class="stat-content"><h3 id="activeTourists">–</h3><p>Active (24 h)</p></div>
+                    </button>
+                    <button type="button" class="stat-card" data-goto="tourists" data-filter="all" title="Show all tourists">
+                        <div class="stat-icon total-tourists"><i class="fas fa-users"></i></div>
+                        <div class="stat-content"><h3 id="totalTourists">–</h3><p>Total tourists</p></div>
+                    </button>
+                    <button type="button" class="stat-card" data-goto="emergency" title="Show open incidents">
+                        <div class="stat-icon emergency-alerts"><i class="fas fa-triangle-exclamation"></i></div>
+                        <div class="stat-content"><h3 id="emergencyAlerts">–</h3><p>Open incidents</p></div>
+                    </button>
+                    <button type="button" class="stat-card" data-goto="tourists" data-filter="high" title="Show high-risk tourists">
+                        <div class="stat-icon high-risk"><i class="fas fa-shield-halved"></i></div>
+                        <div class="stat-content"><h3 id="highRiskAreas">–</h3><p>High-risk tourists</p></div>
+                    </button>
+                    <button type="button" class="stat-card" data-goto="messages" title="Open messages">
+                        <div class="stat-icon unread-messages"><i class="fas fa-comment-dots"></i></div>
+                        <div class="stat-content"><h3 id="unreadStat">–</h3><p>Unread messages</p></div>
+                    </button>
+                </div>
+                <div class="dashboard-grid">
+                    <div class="map-section">
+                        <div class="section-header">
+                            <h3>Live Map</h3>
+                            <div class="map-controls">
+                                <button type="button" class="btn btn--outline btn--sm" id="fitMapBtn" title="Zoom to fit all tourists"><i class="fas fa-expand"></i>Show all</button>
+                            </div>
+                        </div>
+                        <div id="map" class="map-container"></div>
+                        <div class="map-legend" aria-label="Map legend">
+                            <span class="legend-item"><span class="legend-dot ok"></span>Tourist</span>
+                            <span class="legend-item"><span class="legend-dot risk"></span>High risk</span>
+                            <span class="legend-item"><span class="legend-dot sos"></span>Emergency</span>
+                            <span class="legend-item"><span class="legend-ring safe"></span>Safe zone</span>
+                            <span class="legend-item"><span class="legend-ring caution"></span>Caution</span>
+                            <span class="legend-item"><span class="legend-ring danger"></span>Danger</span>
+                        </div>
+                    </div>
+                    <div class="activity-feed">
+                        <div class="section-header">
+                            <h3>Recent Activity</h3>
+                            <button type="button" class="btn btn--outline btn--sm" data-goto="emergency">View all</button>
+                        </div>
+                        <div class="activity-list" id="activityList"><div class="empty-state">Loading…</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page: Emergency -->
+            <div id="emergencyPage" class="page-content hidden">
+                <div class="page-toolbar">
+                    <div class="segmented" id="incidentFilter" role="group" aria-label="Which incidents to show">
+                        <button type="button" class="active" data-value="open">Open</button>
+                        <button type="button" data-value="all">All</button>
+                        <button type="button" data-value="Resolved">Resolved</button>
+                        <button type="button" data-value="False Alarm">False alarms</button>
+                    </div>
+                    <div class="toolbar-summary" id="incidentSummary"></div>
+                </div>
+                <div class="alerts-list" id="emergencyList"><div class="empty-state">Loading…</div></div>
+            </div>
+
+            <!-- Page: Messages (inbox) -->
+            <div id="messagesPage" class="page-content hidden">
+                <p class="page-intro">Chats with tourists. Open a conversation to see the tourist's profile and reply.</p>
+                <div class="inbox-list" id="conversationList"></div>
+            </div>
+
+            <!-- Page: Tourists -->
+            <div id="touristsPage" class="page-content hidden">
+                <div class="page-toolbar">
+                    <div class="filter-chips" id="touristFilters" role="group" aria-label="Filter tourists">
+                        <button type="button" class="chip-filter active" data-filter="all">All <span class="count"></span></button>
+                        <button type="button" class="chip-filter" data-filter="emergency"><i class="fas fa-circle sos"></i>Emergency <span class="count"></span></button>
+                        <button type="button" class="chip-filter" data-filter="high"><i class="fas fa-circle risk"></i>High risk <span class="count"></span></button>
+                        <button type="button" class="chip-filter" data-filter="active">Active (24 h) <span class="count"></span></button>
+                        <button type="button" class="chip-filter" data-filter="tracking"><i class="fas fa-location-arrow"></i>Live tracking <span class="count"></span></button>
+                    </div>
+                    <div class="search-bar">
+                        <input type="search" id="touristSearch" class="form-control" placeholder="Search name, email, phone or digital ID" aria-label="Search tourists">
+                    </div>
+                </div>
+                <div class="tourists-table table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th><button type="button" class="sort-btn" data-sort="name">Name</button></th>
+                                <th>Digital ID</th>
+                                <th><button type="button" class="sort-btn" data-sort="status">Status</button></th>
+                                <th><button type="button" class="sort-btn" data-sort="score">Safety score</button></th>
+                                <th><button type="button" class="sort-btn" data-sort="lastActive">Last seen</button></th>
+                                <th><button type="button" class="sort-btn" data-sort="risk">Risk</button></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="touristsTableBody"><tr><td colspan="7" class="empty-state">Loading…</td></tr></tbody>
+                    </table>
+                </div>
+                <p class="table-hint"><i class="fas fa-circle-info"></i> Click a tourist to open their full profile and chat with them.</p>
+            </div>
+
+            <!-- Page: Geofence zones -->
+            <div id="geofencePage" class="page-content hidden">
+                <div class="geofence-layout">
+                    <div class="card geofence-form-card">
+                        <div class="card__header">
+                            <h3 id="geofenceFormTitle">New zone</h3>
+                            <p class="muted small" id="geofenceFormHint">Click on the map to place the zone, then set its size.</p>
+                        </div>
+                        <form id="geofenceForm" class="card__body" novalidate>
+                            <input type="hidden" id="geofenceId">
+                            <div class="form-group">
+                                <label for="geofenceName" class="form-label">Zone name</label>
+                                <input type="text" id="geofenceName" class="form-control" maxlength="100" placeholder="e.g. Old fort after dark" required>
+                            </div>
+                            <div class="form-group">
+                                <span class="form-label">Danger level</span>
+                                <div class="segmented level-picker" id="dangerLevelPicker" role="radiogroup" aria-label="Danger level">
+                                    <button type="button" class="active" data-level="safe" role="radio" aria-checked="true"><span class="legend-dot ok"></span>Safe</button>
+                                    <button type="button" data-level="caution" role="radio" aria-checked="false"><span class="legend-dot risk"></span>Caution</button>
+                                    <button type="button" data-level="danger" role="radio" aria-checked="false"><span class="legend-dot sos"></span>Danger</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="radius" class="form-label">Radius (metres)</label>
+                                <div class="range-row">
+                                    <input type="range" id="radiusRange" min="50" max="5000" step="50" value="500" aria-label="Radius slider">
+                                    <input type="number" id="radius" class="form-control" min="1" max="100000" value="500" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="latitude" class="form-label">Latitude</label>
+                                    <input type="number" step="any" id="latitude" class="form-control" placeholder="Click the map" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="longitude" class="form-label">Longitude</label>
+                                    <input type="number" step="any" id="longitude" class="form-control" placeholder="Click the map" required>
+                                </div>
+                            </div>
+                            <p class="form-error hidden" id="geofenceError" role="alert"></p>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn--primary" id="geofenceSubmitBtn"><i class="fas fa-plus"></i><span>Create zone</span></button>
+                                <button type="button" class="btn btn--outline hidden" id="geofenceCancelBtn">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="card geofence-map-card">
+                        <div id="geofenceMap" class="geofence-map"></div>
+                    </div>
+                </div>
+                <div class="card zones-card">
+                    <div class="card__header"><h3>Zones <span class="muted" id="zoneCount"></span></h3></div>
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead><tr><th>Name</th><th>Level</th><th>Radius</th><th>Last changed</th><th class="actions-col">Actions</th></tr></thead>
+                            <tbody id="geofenceTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page: Analytics -->
+            <div id="analyticsPage" class="page-content hidden">
+                <div class="kpi-row" id="analyticsKpis"></div>
+                <div class="analytics-grid">
+                    <div class="chart-container">
+                        <h3>Incidents – last 14 days</h3>
+                        <div class="chart-box"><canvas id="emergencyChart" aria-label="Incidents per day"></canvas></div>
+                    </div>
+                    <div class="chart-container">
+                        <h3>Tourist risk levels</h3>
+                        <div class="chart-box"><canvas id="riskChart" aria-label="Tourists by risk level"></canvas></div>
+                    </div>
+                    <div class="chart-container chart-wide">
+                        <h3>Incidents by type – last 14 days</h3>
+                        <div class="chart-box"><canvas id="typeChart" aria-label="Incidents by type"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page: Tourist profile (opened from Tourists, Messages, alerts or the live map) -->
+            <div id="touristProfilePage" class="page-content hidden">
+                <div class="profile-toolbar">
+                    <button type="button" class="btn btn--outline btn--sm" id="profileBackBtn"><i class="fas fa-arrow-left"></i>Back</button>
+                    <button type="button" class="btn btn--outline btn--sm" id="profileRefreshBtn"><i class="fas fa-rotate"></i>Refresh</button>
+                </div>
+                <div class="profile-layout">
+                    <div class="profile-main">
+                        <div id="profileHeader" class="card profile-header"></div>
+                        <div id="profileDetails" class="profile-grid"></div>
+                        <div class="card">
+                            <div class="card__header profile-card-title"><i class="fas fa-location-dot"></i> Last known location</div>
+                            <div id="profileMap" class="profile-map"></div>
+                            <div id="profileLocationInfo" class="card__body profile-location-info"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card__header profile-card-title"><i class="fas fa-triangle-exclamation"></i> Incident history <span id="profileIncidentCount" class="muted"></span></div>
+                            <div id="profileIncidents" class="table-scroll"></div>
+                        </div>
+                    </div>
+                    <aside class="card chat-panel" aria-label="Chat with this tourist">
+                        <div class="chat-panel__header">
+                            <h3><i class="fas fa-comments"></i> Chat</h3>
+                            <span class="chat-panel__subtitle" id="chatSubtitle"></span>
+                        </div>
+                        <div class="chat-panel__messages" id="chatMessages" aria-live="polite"></div>
+                        <div class="chat-quick-replies" id="chatQuickReplies" aria-label="Quick replies">
+                            <button type="button" class="chip" data-reply="Are you safe right now?">Are you safe?</button>
+                            <button type="button" class="chip" data-reply="Please share your current location with the 📍 button in the chat.">Ask for location</button>
+                            <button type="button" class="chip" data-reply="Please stay where you are, in a busy and well-lit place. We are arranging help.">Stay where you are</button>
+                            <button type="button" class="chip" data-reply="If you are in immediate danger, call 112 now.">Call 112</button>
+                        </div>
+                        <form class="chat-panel__form" id="chatForm">
+                            <textarea id="chatInput" class="form-control" rows="2" maxlength="2000" placeholder="Type a message… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+                            <button type="submit" class="btn btn--primary" id="chatSendBtn" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
+                        </form>
+                    </aside>
+                </div>
+            </div>
+
+            <!-- Page: Settings -->
+            <div id="settingsPage" class="page-content hidden">
+                <div class="settings-grid">
+                    <section class="card settings-card">
+                        <div class="card__header profile-card-title"><i class="fas fa-palette"></i> Appearance</div>
+                        <div class="card__body">
+                            <div class="setting-row">
+                                <div><strong>Theme</strong><p class="muted small">Follow your computer's setting, or choose one.</p></div>
+                                <div class="segmented" id="themePicker" role="radiogroup" aria-label="Theme">
+                                    <button type="button" data-theme="system" role="radio">System</button>
+                                    <button type="button" data-theme="light" role="radio">Light</button>
+                                    <button type="button" data-theme="dark" role="radio">Dark</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card settings-card">
+                        <div class="card__header profile-card-title"><i class="fas fa-bell"></i> Alerts</div>
+                        <div class="card__body">
+                            <label class="setting-row" for="soundIncidents">
+                                <div><strong>Alarm sound for new incidents</strong><p class="muted small">Plays when an SOS or any new incident arrives.</p></div>
+                                <input type="checkbox" class="switch" id="soundIncidents">
+                            </label>
+                            <label class="setting-row" for="soundMessages">
+                                <div><strong>Sound for new messages</strong><p class="muted small">A short chime when a tourist writes.</p></div>
+                                <input type="checkbox" class="switch" id="soundMessages">
+                            </label>
+                            <div class="setting-row">
+                                <div><strong>Desktop notifications</strong><p class="muted small" id="notifyStatus">Get notified even when this tab is in the background.</p></div>
+                                <button type="button" class="btn btn--outline btn--sm" id="notifyBtn">Enable</button>
+                            </div>
+                            <div class="setting-row">
+                                <div><strong>Test</strong><p class="muted small">Check your speakers and notifications.</p></div>
+                                <button type="button" class="btn btn--outline btn--sm" id="testAlertBtn"><i class="fas fa-volume-high"></i>Test alert</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card settings-card">
+                        <div class="card__header profile-card-title"><i class="fas fa-rotate"></i> Data refresh</div>
+                        <div class="card__body">
+                            <div class="setting-row">
+                                <div><strong>Auto-refresh</strong><p class="muted small">New alerts and messages arrive instantly; this is a safety net. Refresh pauses while the tab is hidden.</p></div>
+                                <select id="refreshInterval" class="form-control compact-select" aria-label="Auto-refresh interval">
+                                    <option value="15">Every 15 seconds</option>
+                                    <option value="30">Every 30 seconds</option>
+                                    <option value="60">Every minute</option>
+                                    <option value="0">Off</option>
+                                </select>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card settings-card">
+                        <div class="card__header profile-card-title"><i class="fas fa-user-shield"></i> Account</div>
+                        <div class="card__body">
+                            <div class="setting-row">
+                                <div><strong>Signed in as <span id="settingsAdminName">admin</span></strong><p class="muted small" id="sessionInfo"></p></div>
+                                <button type="button" class="btn btn--danger btn--sm" id="settingsLogoutBtn"><i class="fas fa-right-from-bracket"></i>Log out</button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+</body>
+</html>
